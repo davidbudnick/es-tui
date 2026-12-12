@@ -49,6 +49,7 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | **Reindex** (async task) | ✅ |
 | **Count** API | ✅ |
 | Filter pattern | ✅ |
+| Per-segment index name colors (ids in orange) | ✅ |
 
 ### 4. Documents & search
 

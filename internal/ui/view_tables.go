@@ -285,12 +285,12 @@ func (m Model) viewAliases() string {
 			b.WriteString(selectedStyle.Render("▶ "))
 			b.WriteString(selectedStyle.Render(fmt.Sprintf("%-32s", truncate(a.Alias, 32))))
 			b.WriteString("  ")
-			b.WriteString(normalStyle.Render(a.Index))
+			b.WriteString(paintIndex(a.Index, a.Index, false))
 		} else {
 			b.WriteString("  ")
 			b.WriteString(normalStyle.Render(fmt.Sprintf("%-32s", truncate(a.Alias, 32))))
 			b.WriteString("  ")
-			b.WriteString(dimStyle.Render(a.Index))
+			b.WriteString(paintIndex(a.Index, a.Index, false))
 		}
 		b.WriteString("\n")
 	}
@@ -521,12 +521,12 @@ func (m Model) viewFavorites() string {
 		}
 		if i == selected {
 			b.WriteString(selectedStyle.Render("▶ "))
-			b.WriteString(selectedStyle.Render(fmt.Sprintf("%-40s", truncate(f.Index, 40))))
+			b.WriteString(indexNameCell(f.Index, 40, true))
 			b.WriteString("  ")
 			b.WriteString(dimStyle.Render(label))
 		} else {
 			b.WriteString("  ")
-			b.WriteString(normalStyle.Render(fmt.Sprintf("%-40s", truncate(f.Index, 40))))
+			b.WriteString(indexNameCell(f.Index, 40, false))
 			b.WriteString("  ")
 			b.WriteString(dimStyle.Render(label))
 		}
@@ -554,12 +554,12 @@ func (m Model) viewRecentIndices() string {
 		when := r.AccessedAt.Format("15:04:05")
 		if i == selected {
 			b.WriteString(selectedStyle.Render("▶ "))
-			b.WriteString(selectedStyle.Render(fmt.Sprintf("%-40s", truncate(r.Index, 40))))
+			b.WriteString(indexNameCell(r.Index, 40, true))
 			b.WriteString("  ")
 			b.WriteString(dimStyle.Render(when))
 		} else {
 			b.WriteString("  ")
-			b.WriteString(normalStyle.Render(fmt.Sprintf("%-40s", truncate(r.Index, 40))))
+			b.WriteString(indexNameCell(r.Index, 40, false))
 			b.WriteString("  ")
 			b.WriteString(dimStyle.Render(when))
 		}
