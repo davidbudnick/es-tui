@@ -92,6 +92,7 @@ release:
   draft: false
   prerelease: auto
   mode: append
+  replace_existing_artifacts: true
   name_template: "es-tui v{{.Version}}"
   header: |
     ## What's New in es-tui v{{.Version}}
