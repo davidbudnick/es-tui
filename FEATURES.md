@@ -59,6 +59,7 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | Query-string + raw JSON DSL | ✅ |
 | Split-pane search + field preview | ✅ |
 | Pagination n/p | ✅ |
+| Jump to first/last page g/G (capped at 10,000 results) | ✅ |
 | Query history (session) + **saved queries (disk)** | ✅ |
 | **Explain** API | ✅ |
 | **Export** NDJSON | ✅ |
@@ -103,8 +104,8 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | --- | --- |
 | Global (connected) | `:` palette · `?` help · `q` back |
 | Indices | `/` search · `O/X` open/close · `u` refresh · `M` merge · `I` reindex · `V` alloc · `W` tasks · `E` data streams · `U` settings · `Z` snapshots · `Y` saved queries · `Q` export · `#` count |
-| Search | `enter` run · `j/k` hits · `n/p` page · `y` copy · `S` save query · `x` explain · `#` count |
-| Documents | `/` search · `f` inline filter · `y` copy · `n/p` page |
+| Search | `enter` run · `j/k` hits · `n/p` page · `y` copy · `S` save query · `x` explain · `#` count · `g/G` first/last page |
+| Documents | `/` search · `f` inline filter · `y` copy · `n/p` page · `g/G` first/last page |
 | Palette | type to filter · `enter` run |
 
 ---

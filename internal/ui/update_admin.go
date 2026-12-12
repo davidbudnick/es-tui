@@ -447,6 +447,7 @@ func (m Model) handleSavedQueriesKeys(key string) (tea.Model, tea.Cmd) {
 		m.SearchIndex = q.Index
 		m.SearchQuery = q.Query
 		m.SearchFrom = 0
+		m.SearchLandLast = false
 		m.Screen = types.ScreenSearch
 		m.SearchArea = nil
 		m = m.ensureSearchArea()
