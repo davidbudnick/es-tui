@@ -58,6 +58,8 @@ type Model struct {
 	DetailLinesCache   []string // wrapped plain lines for DetailWrapWidth
 	DetailColoredCache []string // colorized lines parallel to DetailLinesCache
 	DetailWrapWidth    int      // content width used for DetailLinesCache
+	detailQuery        string   // live search query in document detail
+	detailMatches      []int    // sorted DetailLinesCache indexes matching detailQuery
 	PreviewDocID       string   // index/id of cached list preview
 	PreviewBody        string   // bounded pretty JSON for list preview
 	PreviewTruncated   bool
@@ -174,6 +176,7 @@ type ModelInputs struct {
 	PaletteInput    textinput.Model
 	SavedQueryName  textinput.Model
 	SnapshotRepo    textinput.Model
+	DetailSearch    textinput.Model
 }
 
 // NewModel creates a default model.
@@ -204,6 +207,7 @@ func NewModel() Model {
 			PaletteInput:    createTextInput("Filter commands...", 40),
 			SavedQueryName:  createTextInput("Saved query name", 30),
 			SnapshotRepo:    createTextInput("Snapshot repository name", 40),
+			DetailSearch:    createTextInput("Search document...", 30),
 		},
 	}
 }

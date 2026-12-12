@@ -772,6 +772,8 @@ func (m Model) viewDocumentDetail() string {
 		if abs == m.DetailCursor {
 			plain := padRight(truncateRunes(line, contentWidth), contentWidth)
 			display.WriteString(selectedStyle.Render(plain))
+		} else if m.detailQuery != "" && m.isDetailMatch(abs) {
+			display.WriteString(highlightDetailMatches(line, m.detailQuery))
 		} else if abs < len(coloredLines) {
 			display.WriteString(coloredLines[abs])
 		} else {
@@ -788,10 +790,16 @@ func (m Model) viewDocumentDetail() string {
 
 	box := valueBoxStyle.Width(boxWidth).Render(display.String())
 	b.WriteString(lipgloss.PlaceHorizontal(min(m.Width, boxWidth+4), lipgloss.Center, box))
-	b.WriteString("\n\n")
+	b.WriteString("\n")
+	if s := m.detailSearchLine(); s != "" {
+		b.WriteString(lipgloss.PlaceHorizontal(min(m.Width, boxWidth+4), lipgloss.Center, s))
+	}
+	b.WriteString("\n")
 	b.WriteString(lipgloss.PlaceHorizontal(min(m.Width, boxWidth+4), lipgloss.Center, renderKeyHelpWidth(boxWidth, []struct{ key, desc string }{
 		{"j/k", "move"},
 		{"pgup/pgdn", "page"},
+		{"/", "search"},
+		{"n/N", "next/prev"},
 		{"e", "edit"},
 		{"d", "delete"},
 		{"y", "copy"},
@@ -849,6 +857,7 @@ func (m *Model) syncDocumentDetailScroll() {
 		}
 		m.DetailColoredCache = colorizeJSONLines(m.DetailLinesCache)
 		m.DetailWrapWidth = w
+		m.detailMatches = findDetailMatches(m.DetailLinesCache, m.detailQuery)
 	} else if m.DetailColoredCache == nil || len(m.DetailColoredCache) != len(m.DetailLinesCache) {
 		m.DetailColoredCache = colorizeJSONLines(m.DetailLinesCache)
 	}

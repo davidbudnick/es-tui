@@ -83,6 +83,8 @@ func (m Model) typingContext() bool {
 		return m.Inputs.PatternInput.Focused()
 	case types.ScreenDocuments:
 		return m.Inputs.SearchInput.Focused()
+	case types.ScreenDocumentDetail:
+		return m.Inputs.DetailSearch.Focused()
 	case types.ScreenSearch:
 		return m.SearchFocus == "query" || (m.SearchArea != nil && m.SearchArea.Focused())
 	default:
