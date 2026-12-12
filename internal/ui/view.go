@@ -476,6 +476,8 @@ func (m Model) viewHelp() string {
 		}},
 		{"Detail", [][2]string{
 			{"j / k", "Scroll lines"},
+			{"/", "Search document"},
+			{"n / N", "Next / prev match"},
 			{"y", "Copy value"},
 			{"esc", "Back"},
 		}},
