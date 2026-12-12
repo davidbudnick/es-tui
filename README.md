@@ -54,6 +54,7 @@ go install github.com/davidbudnick/es-tui@latest
 ### Browsing and Search
 
 - **Index browser** with pattern filtering and redis-style split list + preview
+- **Colored index names** — each segment between `-`, `.`, `_` gets a stable color from its text; date, counter, UUID, and hex id segments share orange (indices, favorites, recent, aliases)
 - **Document browser** with query_string or full JSON Query DSL, source columns, and JSON preview
 - **Document detail** with syntax-highlighted JSON and scroll
 - **Search console** across one index or the whole cluster (pagination, history)

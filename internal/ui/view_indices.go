@@ -136,7 +136,6 @@ func (m Model) buildIndicesListPanel(width int) string {
 
 	for i := start; i < end; i++ {
 		idx := m.Indices[i]
-		name := truncate(idx.Name, nameW)
 		docsStr := fmt.Sprintf("%d", idx.DocsCount)
 		sizeStr := idx.StoreSize
 		if sizeStr == "" {
@@ -144,17 +143,17 @@ func (m Model) buildIndicesListPanel(width int) string {
 		}
 		sizeStr = truncate(sizeStr, sizeW)
 
-		nameCell := fmt.Sprintf("%-*s", nameW, name)
 		healthCell := fmt.Sprintf("%-*s", healthW, truncate(idx.Health, healthW))
 		statusCell := fmt.Sprintf("%-*s", statusW, truncate(idx.Status, statusW))
 		docsCell := fmt.Sprintf("%*s", docsW, docsStr)
 		sizeCell := fmt.Sprintf("%-*s", sizeW, sizeStr)
 
 		if i == selectedIdx {
-			b.WriteString(selectedStyle.Render("▶ " + nameCell))
+			b.WriteString(selectedStyle.Render("▶ "))
+			b.WriteString(indexNameCell(idx.Name, nameW, true))
 		} else {
 			b.WriteString("  ")
-			b.WriteString(normalStyle.Render(nameCell))
+			b.WriteString(indexNameCell(idx.Name, nameW, false))
 		}
 		b.WriteString("  ")
 		if i == selectedIdx {
