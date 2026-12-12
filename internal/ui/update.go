@@ -256,6 +256,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case types.DocumentsLoadedMsg:
 		m.Loading = false
+		landLast := m.DocLandLast
+		m.DocLandLast = false
 		if msg.Err != nil {
 			m.Err = msg.Err
 			return m, nil
@@ -273,10 +275,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.DocFrom > lastFrom {
 				m.DocFrom = lastFrom
 				m.Loading = true
+				m.DocLandLast = landLast
 				if m.Cmds != nil && m.CurrentIndex != nil {
 					return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
 				}
 			}
+		}
+		if landLast && len(m.Documents) > 0 {
+			m.SelectedDocIdx = len(m.Documents) - 1
 		}
 		m.refreshDocPreviewFromSelection()
 		m.refreshDocListColumns(m.docListPanelWidth())
@@ -327,6 +333,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case types.SearchResultMsg:
 		m.Loading = false
+		landLast := m.SearchLandLast
+		m.SearchLandLast = false
 		if msg.Err != nil {
 			m.Err = msg.Err
 			return m, nil
@@ -336,6 +344,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Documents = r.Hits
 		m.DocTotal = r.Total
 		m.SelectedDocIdx = 0
+		if landLast && len(r.Hits) > 0 {
+			m.SelectedDocIdx = len(r.Hits) - 1
+		}
 		m.refreshDocListColumns(m.docListPanelWidth())
 		m.SearchFocus = "results"
 		m.refreshSearchPreviewFromSelection()
@@ -568,6 +579,18 @@ func (m Model) canDocPageNext() bool {
 		return false
 	}
 	return int64(m.DocFrom+m.docPageSize()) < m.DocTotal
+}
+
+// lastPageFrom returns the last page offset, capped so from+size stays within the result window.
+func lastPageFrom(total int64, size int) int {
+	if total <= 0 || size <= 0 {
+		return 0
+	}
+	from := int((total - 1) / int64(size) * int64(size))
+	if from+size > maxResultWindow {
+		from = maxResultWindow - size
+	}
+	return max(from, 0)
 }
 
 func (m Model) canSearchPageNext() bool {
@@ -1086,6 +1109,7 @@ func (m Model) handleIndicesKeys(key string, msg tea.KeyPressMsg) (tea.Model, te
 		m.Loading = true
 		m.DocQuery = ""
 		m.DocFrom = 0
+		m.DocLandLast = false
 		pageSize := m.PageSize
 		if pageSize <= 0 {
 			pageSize = 50
@@ -1247,6 +1271,7 @@ func (m Model) handleIndexDetailKeys(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.DocLandLast = false
 	if m.Inputs != nil && m.Inputs.SearchInput.Focused() {
 		switch key {
 		case "esc":
@@ -1278,6 +1303,27 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 	case "k", "up":
 		if len(m.Documents) > 0 {
 			m.SelectedDocIdx = (m.SelectedDocIdx - 1 + len(m.Documents)) % len(m.Documents)
+			m.refreshDocPreviewFromSelection()
+		}
+	case "g", "home":
+		if m.DocFrom > 0 && m.Cmds != nil && m.CurrentIndex != nil {
+			m.DocFrom = 0
+			m.Loading = true
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, m.docPageSize())
+		}
+		m.SelectedDocIdx = 0
+		m.refreshDocPreviewFromSelection()
+	case "G", "end":
+		pageSize := m.docPageSize()
+		target := lastPageFrom(m.DocTotal, pageSize)
+		if target != m.DocFrom && m.Cmds != nil && m.CurrentIndex != nil {
+			m.DocFrom = target
+			m.DocLandLast = true
+			m.Loading = true
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+		}
+		if len(m.Documents) > 0 {
+			m.SelectedDocIdx = len(m.Documents) - 1
 			m.refreshDocPreviewFromSelection()
 		}
 	case "enter":
@@ -1438,6 +1484,7 @@ func (m Model) handleDocumentDetailKeys(key string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.SearchLandLast = false
 	pageSize := m.PageSize
 	if pageSize <= 0 {
 		pageSize = 50
@@ -1522,9 +1569,24 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 			m.refreshSearchPreviewFromSelection()
 		}
 	case "g", "home":
+		if m.SearchFrom > 0 && m.Cmds != nil {
+			m.SearchFrom = 0
+			m.Loading = true
+			return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), 0, pageSize)
+		}
 		m.SelectedDocIdx = 0
 		m.refreshSearchPreviewFromSelection()
 	case "G", "end":
+		var total int64
+		if m.SearchResult != nil {
+			total = m.SearchResult.Total
+		}
+		if target := lastPageFrom(total, pageSize); target != m.SearchFrom && m.Cmds != nil {
+			m.SearchFrom = target
+			m.SearchLandLast = true
+			m.Loading = true
+			return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+		}
 		hits := searchHits(m)
 		if len(hits) > 0 {
 			m.SelectedDocIdx = len(hits) - 1

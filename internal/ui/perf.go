@@ -16,6 +16,8 @@ const (
 	maxPreviewSourceLines = 40
 	// maxSearchPageSize hard-caps page size sent to ES/OS.
 	maxSearchPageSize = 200
+	// maxResultWindow mirrors the default ES/OS index.max_result_window.
+	maxResultWindow = 10000
 	// maxCatDisplayLines caps cat API output rows in the TUI.
 	maxCatDisplayLines = 400
 	// maxJSONPanelLines caps settings/mappings/cluster settings scroll body.
