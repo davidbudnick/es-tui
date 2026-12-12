@@ -55,6 +55,7 @@ go install github.com/davidbudnick/es-tui@latest
 
 - **Index browser** with pattern filtering and redis-style split list + preview
 - **Document browser** with query_string or full JSON Query DSL, source columns, and JSON preview
+- **Nested JSON expansion**: string fields holding a JSON object or array (e.g. `"payload": "{\"a\":1}"`) are inlined in the preview, detail, and search panes; key order is kept, keys are never expanded, and edit (`e`) / copy (`y`) keep the stored document
 - **Document detail** with syntax-highlighted JSON and scroll
 - **Search console** across one index or the whole cluster (pagination, history)
 - **Favorites and recent indices** for quick access
