@@ -155,3 +155,144 @@ func TestSearchPageJump(t *testing.T) {
 		})
 	}
 }
+
+func TestQueryPage(t *testing.T) {
+	tests := []struct {
+		query      string
+		wantSize   int
+		wantPinned bool
+	}{
+		{"", 50, false},
+		{"status:ok", 50, false},
+		{`{"size":10}`, 10, false},
+		{`{"from":0}`, 50, true},
+		{`{"size":0}`, 50, false},
+		{`{bad`, 50, false},
+	}
+	for _, tt := range tests {
+		size, pinned := queryPage(tt.query, 50)
+		if size != tt.wantSize || pinned != tt.wantPinned {
+			t.Errorf("queryPage(%q) = %d, %v, want %d, %v", tt.query, size, pinned, tt.wantSize, tt.wantPinned)
+		}
+	}
+}
+
+func TestPageJumpJSONPagination(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		wantFrom int
+		wantLoad bool
+	}{
+		{name: "json size", query: `{"size":10}`, wantFrom: 110, wantLoad: true},
+		{name: "json from pinned", query: `{"from":0}`, wantFrom: 0},
+	}
+	for _, tt := range tests {
+		t.Run("documents "+tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Screen = types.ScreenDocuments
+			m.CurrentIndex = &types.IndexInfo{Name: "products"}
+			m.DocQuery = tt.query
+			m.DocTotal = 120
+			m.Documents = makeDocs(10)
+			nm, cmd := m.handleDocumentsKeys("G", makeKey("G"))
+			m = nm.(Model)
+			if (cmd != nil) != tt.wantLoad || m.DocFrom != tt.wantFrom {
+				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.DocFrom, tt.wantLoad, tt.wantFrom)
+			}
+			if !tt.wantLoad && m.SelectedDocIdx != 9 {
+				t.Fatalf("idx=%d, want 9", m.SelectedDocIdx)
+			}
+		})
+		t.Run("search "+tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Screen = types.ScreenSearch
+			m.SearchFocus = "results"
+			m.SearchQuery = tt.query
+			m.SearchArea = nil
+			m.SearchResult = &types.SearchResult{Total: 120, Hits: makeDocs(10)}
+			nm, cmd := m.handleSearchKeys("G", makeKey("G"))
+			m = nm.(Model)
+			if (cmd != nil) != tt.wantLoad || m.SearchFrom != tt.wantFrom {
+				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.SearchFrom, tt.wantLoad, tt.wantFrom)
+			}
+		})
+	}
+}
+
+func TestPageJumpRepeatKeepsLanding(t *testing.T) {
+	tests := []struct {
+		name string
+		keys []string
+	}{
+		{name: "G twice", keys: []string{"G", "G"}},
+		{name: "G then end", keys: []string{"G", "end"}},
+	}
+	for _, tt := range tests {
+		t.Run("documents "+tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Screen = types.ScreenDocuments
+			m.CurrentIndex = &types.IndexInfo{Name: "products"}
+			m.DocTotal = 120
+			m.Documents = makeDocs(50)
+			for _, k := range tt.keys {
+				nm, _ := m.handleDocumentsKeys(k, makeKey(k))
+				m = nm.(Model)
+			}
+			nm, _ := m.Update(types.DocumentsLoadedMsg{Documents: makeDocs(20), Total: 120})
+			m = nm.(Model)
+			if m.DocFrom != 100 || m.SelectedDocIdx != 19 {
+				t.Fatalf("from=%d idx=%d, want 100/19", m.DocFrom, m.SelectedDocIdx)
+			}
+		})
+		t.Run("search "+tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Screen = types.ScreenSearch
+			m.SearchFocus = "results"
+			m.SearchResult = &types.SearchResult{Total: 120, Hits: makeDocs(50)}
+			for _, k := range tt.keys {
+				nm, _ := m.handleSearchKeys(k, makeKey(k))
+				m = nm.(Model)
+			}
+			nm, _ := m.Update(types.SearchResultMsg{Result: types.SearchResult{Total: 120, Hits: makeDocs(20)}})
+			m = nm.(Model)
+			if m.SearchFrom != 100 || m.SelectedDocIdx != 19 {
+				t.Fatalf("from=%d idx=%d, want 100/19", m.SearchFrom, m.SelectedDocIdx)
+			}
+		})
+	}
+}
+
+func TestSearchPageJumpOvershoot(t *testing.T) {
+	tests := []struct {
+		name     string
+		land     bool
+		wantFrom int
+		wantLoad bool
+		wantIdx  int
+	}{
+		{name: "jump snaps and lands", land: true, wantFrom: 50, wantLoad: true, wantIdx: 9},
+		{name: "plain page left alone", wantFrom: 100},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Screen = types.ScreenSearch
+			m.SearchFrom = 100
+			m.SearchLandLast = tt.land
+			m.Loading = true
+			nm, cmd := m.Update(types.SearchResultMsg{Result: types.SearchResult{Total: 60}})
+			m = nm.(Model)
+			if (cmd != nil) != tt.wantLoad || m.SearchFrom != tt.wantFrom {
+				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.SearchFrom, tt.wantLoad, tt.wantFrom)
+			}
+			if tt.wantLoad {
+				nm, _ = m.Update(types.SearchResultMsg{Result: types.SearchResult{Total: 60, Hits: makeDocs(10)}})
+				m = nm.(Model)
+			}
+			if m.SelectedDocIdx != tt.wantIdx || m.SearchLandLast {
+				t.Fatalf("idx=%d land=%v, want idx=%d", m.SelectedDocIdx, m.SearchLandLast, tt.wantIdx)
+			}
+		})
+	}
+}

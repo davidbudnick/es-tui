@@ -268,7 +268,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// If we overshot (empty page past end), snap back to last valid page.
 		if len(msg.Documents) == 0 && m.DocTotal > 0 && m.DocFrom > 0 {
 			pageSize := m.docPageSize()
-			lastFrom := int((m.DocTotal - 1) / int64(pageSize) * int64(pageSize))
+			size, _ := queryPage(m.DocQuery, pageSize)
+			lastFrom := int((m.DocTotal - 1) / int64(size) * int64(size))
 			if lastFrom < 0 {
 				lastFrom = 0
 			}
@@ -344,6 +345,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Documents = r.Hits
 		m.DocTotal = r.Total
 		m.SelectedDocIdx = 0
+		if landLast && len(r.Hits) == 0 && r.Total > 0 && m.SearchFrom > 0 {
+			pageSize := clampPageSize(m.PageSize)
+			size, _ := queryPage(m.searchQueryValue(), pageSize)
+			if lastFrom := lastPageFrom(r.Total, size); m.SearchFrom > lastFrom && m.Cmds != nil {
+				m.SearchFrom = lastFrom
+				m.SearchLandLast = true
+				m.Loading = true
+				return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+			}
+		}
 		if landLast && len(r.Hits) > 0 {
 			m.SelectedDocIdx = len(r.Hits) - 1
 		}
@@ -591,6 +602,24 @@ func lastPageFrom(total int64, size int) int {
 		from = maxResultWindow - size
 	}
 	return max(from, 0)
+}
+
+// queryPage returns the page size Elasticsearch will use for query and whether the query pins from.
+func queryPage(query string, size int) (int, bool) {
+	trimmed := strings.TrimSpace(query)
+	if !strings.HasPrefix(trimmed, "{") {
+		return size, false
+	}
+	var parsed map[string]json.RawMessage
+	if json.Unmarshal([]byte(trimmed), &parsed) != nil {
+		return size, false
+	}
+	var s float64
+	if json.Unmarshal(parsed["size"], &s) == nil && s > 0 {
+		size = int(s)
+	}
+	_, pinned := parsed["from"]
+	return size, pinned
 }
 
 func (m Model) canSearchPageNext() bool {
@@ -1315,7 +1344,15 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 		m.refreshDocPreviewFromSelection()
 	case "G", "end":
 		pageSize := m.docPageSize()
-		target := lastPageFrom(m.DocTotal, pageSize)
+		size, pinned := queryPage(m.DocQuery, pageSize)
+		target := lastPageFrom(m.DocTotal, size)
+		if pinned {
+			target = m.DocFrom
+		}
+		if target == m.DocFrom && m.Loading {
+			m.DocLandLast = true
+			return m, nil
+		}
 		if target != m.DocFrom && m.Cmds != nil && m.CurrentIndex != nil {
 			m.DocFrom = target
 			m.DocLandLast = true
@@ -1581,7 +1618,16 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 		if m.SearchResult != nil {
 			total = m.SearchResult.Total
 		}
-		if target := lastPageFrom(total, pageSize); target != m.SearchFrom && m.Cmds != nil {
+		size, pinned := queryPage(m.searchQueryValue(), clampPageSize(pageSize))
+		target := lastPageFrom(total, size)
+		if pinned {
+			target = m.SearchFrom
+		}
+		if target == m.SearchFrom && m.Loading {
+			m.SearchLandLast = true
+			return m, nil
+		}
+		if target != m.SearchFrom && m.Cmds != nil {
 			m.SearchFrom = target
 			m.SearchLandLast = true
 			m.Loading = true
