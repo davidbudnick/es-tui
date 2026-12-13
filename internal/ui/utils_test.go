@@ -82,7 +82,8 @@ func TestExpandNestedJSON(t *testing.T) {
 		{"escaped quotes kept", `{"q":"say \"hi\"","n":"[1]"}`, `{"q":"say \"hi\"","n":[1]}`},
 		{"unterminated", `{"a":"[1`, `{"a":"[1`},
 		{"leading space", `{"payload":" {\"id\":1}"}`, `{"payload":{"id":1}}`},
-		{"unicode escaped brace", `{"payload":"{\"id\":1}"}`, `{"payload":{"id":1}}`},
+		{"unicode escaped brace", `{"payload":"\u007b\"id\":1}"}`, `{"payload":{"id":1}}`},
+		{"unicode escaped bracket", `{"a":"\u005b1,2]"}`, `{"a":[1,2]}`},
 		{"blank string kept", `{"p":"  "}`, `{"p":"  "}`},
 		{"bad escape kept", `{"p":"\q{"}`, `{"p":"\q{"}`},
 	}
