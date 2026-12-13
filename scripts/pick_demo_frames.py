@@ -20,9 +20,9 @@ except ImportError:
 STILLS = {
     "indices.png": (0.12, 0.22),
     "documents.png": (0.25, 0.36),
-    "detail.png": (0.36, 0.42),
-    "nodes.png": (0.50, 0.58),
-    "products.png": (0.72, 0.82),
+    "detail.png": (0.35, 0.39),
+    "nodes.png": (0.51, 0.54),
+    "products.png": (0.745, 0.79),
 }
 
 
