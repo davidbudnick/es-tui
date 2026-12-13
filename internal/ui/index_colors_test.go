@@ -74,6 +74,9 @@ func TestPaintIndex(t *testing.T) {
 		{".kibana_1", ".kibana_1", false, normalStyle.Render(".") + segColored("kibana") + normalStyle.Render("_") + segColored("1")},
 		{"orders-archive", "orders-arc", false, segColored("orders") + normalStyle.Render("-") + normalStyle.Foreground(lipgloss.Color(segmentColor("archive"))).Render("arc")},
 		{"logs-", "logs-", false, segColored("logs") + normalStyle.Render("-")},
+		{"logs-550e8400-e29b-41d4-a716-446655440000", "logs-550e8400-e29b-41d4-a716-446655440000", false, segColored("logs") + normalStyle.Render("-") + segColored("550e8400-e29b-41d4-a716-446655440000")},
+		{"logs-550e8400-e29b-41d4-a716-446655440000.1", "logs-550e8400-e29b-41d4-a716-446655440000.1", false, segColored("logs") + normalStyle.Render("-") + segColored("550e8400-e29b-41d4-a716-446655440000") + normalStyle.Render(".") + segColored("1")},
+		{"logs-550e8400-e29b-41d4-a716-446655440000archive", "logs-550e8400-e29b-41d4-a716-446655440000archive", false, segColored("logs") + normalStyle.Render("-") + segColored("550e8400") + normalStyle.Render("-") + segColored("e29b") + normalStyle.Render("-") + segColored("41d4") + normalStyle.Render("-") + segColored("a716") + normalStyle.Render("-") + segColored("446655440000archive")},
 		{"logs-2026", "logs-2026", true, selectedStyle.Underline(true).Render("logs-2026")},
 	}
 	for _, tt := range tests {

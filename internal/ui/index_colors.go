@@ -19,8 +19,8 @@ var idColor = segmentPalette[1]
 // nameColors are the palette colors left for named segments, hashed by segment text.
 var nameColors = slices.Delete(slices.Clone(segmentPalette), 1, 2)
 
-// indexSegmentRe matches one index name segment, keeping a whole UUID as a single segment.
-var indexSegmentRe = regexp.MustCompile(`[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[^-._]+`)
+// indexSegmentRe matches one index name segment, keeping a whole UUID that ends at a separator or the end as a single segment in group 1.
+var indexSegmentRe = regexp.MustCompile(`([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})(?:[-._]|$)|[^-._]+`)
 
 // uuidRe matches a full UUID.
 var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
@@ -56,7 +56,11 @@ func paintIndex(name, cut string, selected bool) string {
 	}
 	var b strings.Builder
 	pos := 0
-	for _, span := range indexSegmentRe.FindAllStringIndex(name, -1) {
+	for _, m := range indexSegmentRe.FindAllStringSubmatchIndex(name, -1) {
+		span := m[:2]
+		if m[2] >= 0 {
+			span = m[2:4]
+		}
 		if span[0] >= len(cut) {
 			break
 		}
