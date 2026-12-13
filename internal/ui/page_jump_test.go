@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/davidbudnick/es-tui/internal/testutil"
 	"github.com/davidbudnick/es-tui/internal/types"
 )
 
@@ -370,6 +371,103 @@ func TestSearchPageJumpOvershoot(t *testing.T) {
 			}
 			if m.SelectedDocIdx != tt.wantIdx || m.SearchLandLast {
 				t.Fatalf("idx=%d land=%v, want idx=%d", m.SelectedDocIdx, m.SearchLandLast, tt.wantIdx)
+			}
+		})
+	}
+}
+
+func TestPagingSendsShownOffset(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		total    int64
+		keys     []string
+		wantFrom int
+	}{
+		{name: "refresh after G with json from", query: `{"from":0}`, total: 120, keys: []string{"G", "r"}, wantFrom: 100},
+		{name: "next after explicit from", query: `{"from":100,"size":50}`, total: 300, keys: []string{"n"}, wantFrom: 150},
+		{name: "initial explicit from", query: `{"from":100,"size":50}`, total: 300, wantFrom: 100},
+		{name: "refresh on later page", query: `{"size":50}`, total: 300, keys: []string{"n", "n", "r"}, wantFrom: 100},
+		{name: "refresh on later page with json from", query: `{"from":0}`, total: 300, keys: []string{"n", "r"}, wantFrom: 50},
+	}
+	check := func(t *testing.T, got int, mock *testutil.MockES, want int) {
+		t.Helper()
+		if _, f := queryPage(mock.LastSearchQ, 0); f >= 0 {
+			t.Fatalf("sent query %q still carries from", mock.LastSearchQ)
+		}
+		if got != want || mock.LastSearchFrom != want {
+			t.Fatalf("shown from=%d sent from=%d, want %d", got, mock.LastSearchFrom, want)
+		}
+	}
+	for _, tt := range tests {
+		t.Run("documents "+tt.name, func(t *testing.T) {
+			m, mock := testModel(t)
+			mock.SearchResult = types.SearchResult{Total: tt.total, Hits: makeDocs(50)}
+			m.Screen = types.ScreenDocuments
+			m.CurrentIndex = &types.IndexInfo{Name: "products"}
+			m.PageSize = 50
+			m.Inputs.SearchInput.SetValue(tt.query)
+			m.Inputs.SearchInput.Focus()
+			for _, key := range append([]string{"enter"}, tt.keys...) {
+				nm, cmd := m.handleDocumentsKeys(key, makeKey(key))
+				m = nm.(Model)
+				if cmd == nil {
+					t.Fatalf("%s: no request", key)
+				}
+				nm, _ = m.Update(cmd())
+				m = nm.(Model)
+			}
+			check(t, m.DocFrom, mock, tt.wantFrom)
+		})
+		t.Run("search "+tt.name, func(t *testing.T) {
+			m, mock := testModel(t)
+			mock.SearchResult = types.SearchResult{Total: tt.total, Hits: makeDocs(50)}
+			m.Screen = types.ScreenSearch
+			m.PageSize = 50
+			m.SearchQuery = tt.query
+			nm, cmd := m.runSearchQuery()
+			m = nm.(Model)
+			for _, key := range tt.keys {
+				nm, _ = m.Update(cmd())
+				m = nm.(Model)
+				nm, cmd = m.handleSearchKeys(key, makeKey(key))
+				m = nm.(Model)
+				if cmd == nil {
+					t.Fatalf("%s: no request", key)
+				}
+			}
+			nm, _ = m.Update(cmd())
+			m = nm.(Model)
+			check(t, m.SearchFrom, mock, tt.wantFrom)
+		})
+	}
+}
+
+func TestDocumentReloadKeepsShownOffset(t *testing.T) {
+	tests := []struct {
+		name     string
+		msg      any
+		wantFrom int
+	}{
+		{name: "saved", msg: types.DocumentSavedMsg{Index: "products", ID: "1"}, wantFrom: 100},
+		{name: "deleted", msg: types.DocumentDeletedMsg{Index: "products", ID: "1"}, wantFrom: 100},
+		{name: "bulk deleted", msg: types.BulkDeleteMsg{Index: "products"}, wantFrom: 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, mock := testModel(t)
+			m.Screen = types.ScreenDocuments
+			m.CurrentIndex = &types.IndexInfo{Name: "products"}
+			m.DocQuery = `{"from":20}`
+			m.DocFrom = 100
+			nm, cmd := m.Update(tt.msg)
+			m = nm.(Model)
+			if cmd == nil {
+				t.Fatal("no reload")
+			}
+			cmd()
+			if m.DocFrom != tt.wantFrom || mock.LastSearchFrom != tt.wantFrom || mock.LastSearchQ != `{}` {
+				t.Fatalf("shown from=%d sent from=%d q=%q, want %d {}", m.DocFrom, mock.LastSearchFrom, mock.LastSearchQ, tt.wantFrom)
 			}
 		})
 	}

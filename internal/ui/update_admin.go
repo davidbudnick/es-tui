@@ -446,7 +446,7 @@ func (m Model) handleSavedQueriesKeys(key string) (tea.Model, tea.Cmd) {
 		q := m.SavedQueries[m.SelectedSQIdx]
 		m.SearchIndex = q.Index
 		m.SearchQuery = q.Query
-		m.SearchFrom = 0
+		m.SearchFrom = queryStart(q.Query)
 		m.SearchLandLast = false
 		m.Screen = types.ScreenSearch
 		m.SearchArea = nil
@@ -459,7 +459,7 @@ func (m Model) handleSavedQueriesKeys(key string) (tea.Model, tea.Cmd) {
 		if pageSize <= 0 {
 			pageSize = 50
 		}
-		return m, m.Cmds.Search(q.Index, q.Query, 0, pageSize)
+		return m, m.Cmds.Search(q.Index, withoutFrom(q.Query), m.SearchFrom, pageSize)
 	case "d":
 		if len(m.SavedQueries) == 0 || m.Cmds == nil {
 			return m, nil

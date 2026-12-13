@@ -318,7 +318,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Screen = types.ScreenDocuments
 		m.StatusMsg = fmt.Sprintf("Saved %s/%s", msg.Index, msg.ID)
 		if m.Cmds != nil && m.CurrentIndex != nil {
-			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, 50)
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, 50)
 		}
 		return m, nil
 
@@ -330,7 +330,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.StatusMsg = fmt.Sprintf("Deleted %s/%s", msg.Index, msg.ID)
 		if m.Cmds != nil && m.CurrentIndex != nil {
-			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, 50)
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, 50)
 		}
 		return m, nil
 
@@ -498,7 +498,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.StatusMsg = fmt.Sprintf("Deleted %d documents from %s", msg.Deleted, msg.Index)
 		m.Screen = types.ScreenDocuments
 		if m.Cmds != nil {
-			return m, m.Cmds.LoadDocuments(msg.Index, m.DocQuery, 0, 50)
+			m.DocFrom = queryStart(m.DocQuery)
+			return m, m.Cmds.LoadDocuments(msg.Index, withoutFrom(m.DocQuery), m.DocFrom, 50)
 		}
 		return m, nil
 
@@ -635,6 +636,12 @@ func queryPage(query string, size int) (int, int) {
 	return size, from
 }
 
+// queryStart returns the explicit from of query, or zero when unset.
+func queryStart(query string) int {
+	_, from := queryPage(query, 0)
+	return max(from, 0)
+}
+
 // withoutFrom drops the top-level from of a JSON query so the paging offset applies.
 func withoutFrom(query string) string {
 	parsed := queryFields(query)
@@ -717,7 +724,7 @@ func (m Model) runSearchQuery() (tea.Model, tea.Cmd) {
 	q := m.SearchArea.Value()
 	m.SearchQuery = q
 	m.pushQueryHistory(q)
-	m.SearchFrom = 0
+	m.SearchFrom = queryStart(q)
 	m.SearchFocus = "results"
 	m.SearchArea.Blur()
 	m.SelectedDocIdx = 0
@@ -725,7 +732,7 @@ func (m Model) runSearchQuery() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.Loading = true
-	return m, m.Cmds.Search(m.SearchIndex, q, 0, pageSize)
+	return m, m.Cmds.Search(m.SearchIndex, withoutFrom(q), m.SearchFrom, pageSize)
 }
 
 func (m Model) applySearchTemplate(n int) Model {
@@ -1338,7 +1345,8 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 			m.DocQuery = m.Inputs.SearchInput.Value()
 			if m.Cmds != nil && m.CurrentIndex != nil {
 				m.Loading = true
-				return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, 50)
+				m.DocFrom = queryStart(m.DocQuery)
+				return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, 50)
 			}
 			return m, nil
 		default:
@@ -1395,7 +1403,8 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 			// run match_all if empty
 			if m.Cmds != nil && m.CurrentIndex != nil {
 				m.Loading = true
-				return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, 50)
+				m.DocFrom = queryStart(m.DocQuery)
+				return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, 50)
 			}
 			return m, nil
 		}
@@ -1441,7 +1450,7 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 			if pageSize <= 0 {
 				pageSize = 50
 			}
-			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, pageSize)
 		}
 	case "n":
 		if m.Cmds == nil || m.CurrentIndex == nil {
@@ -1720,7 +1729,7 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 			return m, nil
 		}
 		m.Loading = true
-		return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+		return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), m.SearchFrom, pageSize)
 	case "S":
 		if m.Cmds == nil {
 			return m, nil

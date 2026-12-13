@@ -82,6 +82,7 @@ type MockES struct {
 	LastConnect        types.Connection
 	LastSearchIdx      string
 	LastSearchQ        string
+	LastSearchFrom     int
 }
 
 func (m *MockES) Connect(conn types.Connection) error {
@@ -255,6 +256,7 @@ func (m *MockES) Search(index, query string, from, size int) (types.SearchResult
 	defer m.mu.Unlock()
 	m.LastSearchIdx = index
 	m.LastSearchQ = query
+	m.LastSearchFrom = from
 	return m.SearchResult, m.SearchErr
 }
 
