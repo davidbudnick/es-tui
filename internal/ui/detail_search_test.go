@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/davidbudnick/es-tui/internal/types"
 )
 
@@ -224,5 +226,60 @@ func TestDetailSearchHighlightsMatchLine(t *testing.T) {
 	}
 	if !strings.Contains(out, m.DetailColoredCache[2]) {
 		t.Fatalf("non-matching line lost JSON coloring")
+	}
+}
+
+func TestDetailSearchResizeAwayThenReturn(t *testing.T) {
+	raw := `{"u":"` + strings.Repeat("x", 180) + `needle"}`
+	tests := []struct {
+		name  string
+		leave func(Model) Model
+		back  func(Model) Model
+	}{
+		{"help", func(m Model) Model { return applyKey(m, "?") }, func(m Model) Model { return applyKey(m, "?") }},
+		{"editor", func(m Model) Model { return applyKey(m, "e") }, func(m Model) Model {
+			nm, _ := m.Update(types.EditorQuitMsg{})
+			return nm.(Model)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Width, m.Height = 200, 40
+			m.Screen = types.ScreenDocumentDetail
+			m.CurrentDocument = &types.Document{ID: "1", Index: "i", Raw: raw}
+			m = typeKeys(m, "/", "n", "e", "e", "d", "l", "e", "enter")
+			m = tt.leave(m)
+			if m.Screen == types.ScreenDocumentDetail {
+				t.Fatalf("did not leave detail")
+			}
+			nm, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 40})
+			m = tt.back(nm.(Model))
+			if m.Screen != types.ScreenDocumentDetail {
+				t.Fatalf("screen %v", m.Screen)
+			}
+			out := stripANSI(m.viewDocumentDetail())
+			if !strings.Contains(out, "1 matches") && !strings.Contains(out, "match 1/1") {
+				t.Fatalf("indicator missing:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestRenderDetailHitsClampsRanges(t *testing.T) {
+	tests := []struct {
+		name string
+		hits [][2]int
+	}{
+		{"past end", [][2]int{{2, 9}}},
+		{"fully past end", [][2]int{{5, 9}}},
+		{"overlapping", [][2]int{{0, 2}, {1, 3}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stripANSI(renderDetailHits("abc", tt.hits, normalStyle)); got != "abc" {
+				t.Fatalf("got %q", got)
+			}
+		})
 	}
 }

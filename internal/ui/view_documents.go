@@ -724,6 +724,7 @@ func (m Model) viewDocumentDetail() string {
 	if m.CurrentDocument == nil {
 		return dimStyle.Render("No document")
 	}
+	m.syncDocumentDetailScroll()
 	doc := *m.CurrentDocument
 	boxWidth := detailBoxWidth(m.Width)
 	contentWidth := detailContentWidth(boxWidth)

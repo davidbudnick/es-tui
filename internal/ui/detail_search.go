@@ -60,6 +60,10 @@ func renderDetailHits(line string, hits [][2]int, base lipgloss.Style) string {
 	var b strings.Builder
 	start := 0
 	for _, h := range hits {
+		h[0], h[1] = max(h[0], start), min(h[1], len(src))
+		if h[0] >= h[1] {
+			continue
+		}
 		if h[0] > start {
 			b.WriteString(base.Render(string(src[start:h[0]])))
 		}
@@ -99,6 +103,7 @@ func (m *Model) clearDetailSearch() {
 
 // jumpDetailMatch moves the cursor to the first match at or after it (dir 0), the next (1), or the previous (-1), wrapping around.
 func (m Model) jumpDetailMatch(dir int) Model {
+	m.syncDocumentDetailScroll()
 	n := len(m.detailMatches)
 	if n == 0 {
 		return m
