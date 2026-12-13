@@ -36,45 +36,92 @@ func typeKeys(m Model, keys ...string) Model {
 	return m
 }
 
-func TestFindDetailMatches(t *testing.T) {
+func TestFindDetailHits(t *testing.T) {
 	lines := []string{"{", `"a": "Apple"`, `"b": "banana"`, `"c": "pineapple"`, "}"}
 	tests := []struct {
-		name string
-		q    string
-		want []int
+		name     string
+		lines    []string
+		width    int
+		q        string
+		wantRows []int
+		wantHits map[int][][2]int
 	}{
-		{"empty query", "", nil},
-		{"case insensitive", "APPLE", []int{1, 3}},
-		{"single", "ban", []int{2}},
-		{"brace", "}", []int{4}},
-		{"none", "kiwi", nil},
+		{"empty query", lines, 80, "", nil, nil},
+		{"case insensitive", lines, 80, "APPLE", []int{1, 3}, map[int][][2]int{1: {{6, 11}}, 3: {{10, 15}}}},
+		{"single", lines, 80, "ban", []int{2}, map[int][][2]int{2: {{6, 9}}}},
+		{"none", lines, 80, "kiwi", nil, map[int][][2]int{}},
+		{"repeat", []string{"abab"}, 80, "ab", []int{0}, map[int][][2]int{0: {{0, 2}, {2, 4}}}},
+		{"split across wrap", []string{"abcdefghij"}, 8, "ghij", []int{0, 1}, map[int][][2]int{0: {{6, 8}}, 1: {{0, 2}}}},
+		{"rows after wrapped line", []string{"0123456789", "", "xx"}, 8, "xx", []int{3}, map[int][][2]int{3: {{0, 2}}}},
+		{"narrow width clamps to wrap minimum", []string{"abcdefghij"}, 2, "hi", []int{0, 1}, map[int][][2]int{0: {{7, 8}}, 1: {{0, 1}}}},
+		{"rune count changes when lowered", []string{"İx"}, 80, "x", []int{0}, map[int][][2]int{0: {{1, 2}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := findDetailMatches(lines, tt.q); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("got %v want %v", got, tt.want)
+			rows, hits := findDetailHits(tt.lines, tt.width, tt.q)
+			if !reflect.DeepEqual(rows, tt.wantRows) || !reflect.DeepEqual(hits, tt.wantHits) {
+				t.Fatalf("got %v %v want %v %v", rows, hits, tt.wantRows, tt.wantHits)
 			}
 		})
 	}
 }
 
-func TestHighlightDetailMatches(t *testing.T) {
+func TestRenderDetailHits(t *testing.T) {
 	tests := []struct {
-		name, line, q string
+		name, line string
+		hits       [][2]int
+		want       string
 	}{
-		{"middle", `"a": "Apple pie"`, "apple"},
-		{"repeat", "abab", "ab"},
-		{"empty query", "abc", ""},
-		{"no match", "abc", "z"},
-		{"rune count changes", "İx", "x"},
+		{"middle", `"a": "Apple pie"`, [][2]int{{6, 11}}, detailMatchStyle.Render("Apple")},
+		{"start and end", "abab", [][2]int{{0, 2}, {2, 4}}, detailMatchStyle.Render("ab")},
+		{"none", "abc", nil, normalStyle.Render("abc")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := highlightDetailMatches(tt.line, tt.q)
-			if stripANSI(got) != tt.line {
-				t.Fatalf("text changed: %q", stripANSI(got))
+			got := renderDetailHits(tt.line, tt.hits, normalStyle)
+			if stripANSI(got) != tt.line || !strings.Contains(got, tt.want) {
+				t.Fatalf("got %q", got)
 			}
 		})
+	}
+}
+
+func TestDetailSearchStableAcrossWidths(t *testing.T) {
+	word := "needleword"
+	raw := `{"u":"https://example.com/` + strings.Repeat("path/", 30) + word + `/` + strings.Repeat("x", 40) + word + `"}`
+	for w := 60; w <= 200; w++ {
+		m, _ := testModel(t)
+		m.Width, m.Height = w, 40
+		m.Screen = types.ScreenDocumentDetail
+		m.CurrentDocument = &types.Document{ID: "1", Index: "i", Raw: raw}
+		m = typeKeys(m, append([]string{"/"}, strings.Split(word, "")...)...)
+		total := 0
+		for _, hs := range m.detailHits {
+			for _, h := range hs {
+				total += h[1] - h[0]
+			}
+		}
+		if total != 2*len(word) || len(m.detailMatches) == 0 {
+			t.Fatalf("width %d: highlighted %d runes over rows %v", w, total, m.detailMatches)
+		}
+	}
+}
+
+func TestDetailSearchHighlightsSelectedRow(t *testing.T) {
+	m, _ := testModel(t)
+	m.Width, m.Height = 120, 40
+	m.Screen = types.ScreenDocumentDetail
+	m.CurrentDocument = &types.Document{ID: "1", Index: "i", Raw: `{"a":"apple"}`}
+	m = typeKeys(m, "/", "a", "p", "p", "l", "e", "enter")
+	if !reflect.DeepEqual(m.detailMatches, []int{m.DetailCursor}) {
+		t.Fatalf("cursor %d matches %v", m.DetailCursor, m.detailMatches)
+	}
+	out := m.viewDocumentDetail()
+	if !strings.Contains(out, detailMatchStyle.Render("apple")) {
+		t.Fatalf("match on selected row not highlighted:\n%s", out)
+	}
+	if !strings.Contains(out, selectedStyle.Render(`"`)) {
+		t.Fatalf("selected row lost selection band:\n%s", out)
 	}
 }
 

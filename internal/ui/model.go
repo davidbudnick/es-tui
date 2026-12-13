@@ -53,15 +53,16 @@ type Model struct {
 	PrevScreen types.Screen
 
 	// Cached renders (redis-tui): pretty-print once on load, not every View().
-	DetailBody         string   // bounded pretty JSON for CurrentDocument
-	DetailTruncated    bool     // body cut at maxJSONPrettyBytes
-	DetailLinesCache   []string // wrapped plain lines for DetailWrapWidth
-	DetailColoredCache []string // colorized lines parallel to DetailLinesCache
-	DetailWrapWidth    int      // content width used for DetailLinesCache
-	detailQuery        string   // live search query in document detail
-	detailMatches      []int    // sorted DetailLinesCache indexes matching detailQuery
-	PreviewDocID       string   // index/id of cached list preview
-	PreviewBody        string   // bounded pretty JSON for list preview
+	DetailBody         string           // bounded pretty JSON for CurrentDocument
+	DetailTruncated    bool             // body cut at maxJSONPrettyBytes
+	DetailLinesCache   []string         // wrapped plain lines for DetailWrapWidth
+	DetailColoredCache []string         // colorized lines parallel to DetailLinesCache
+	DetailWrapWidth    int              // content width used for DetailLinesCache
+	detailQuery        string           // live search query in document detail
+	detailMatches      []int            // sorted DetailLinesCache indexes matching detailQuery
+	detailHits         map[int][][2]int // per-row rune ranges of detailQuery matches
+	PreviewDocID       string           // index/id of cached list preview
+	PreviewBody        string           // bounded pretty JSON for list preview
 	PreviewTruncated   bool
 	PreviewLinesCache  []string // colorized wrapped lines for list preview
 	PreviewWrapWidth   int

@@ -769,11 +769,12 @@ func (m Model) viewDocumentDetail() string {
 	}
 	for i, line := range visible {
 		abs := displayScroll + i
+		hits := m.detailHits[abs]
 		if abs == m.DetailCursor {
 			plain := padRight(truncateRunes(line, contentWidth), contentWidth)
-			display.WriteString(selectedStyle.Render(plain))
-		} else if m.detailQuery != "" && m.isDetailMatch(abs) {
-			display.WriteString(highlightDetailMatches(line, m.detailQuery))
+			display.WriteString(renderDetailHits(plain, hits, selectedStyle))
+		} else if len(hits) > 0 {
+			display.WriteString(renderDetailHits(line, hits, normalStyle))
 		} else if abs < len(coloredLines) {
 			display.WriteString(coloredLines[abs])
 		} else {
@@ -857,7 +858,7 @@ func (m *Model) syncDocumentDetailScroll() {
 		}
 		m.DetailColoredCache = colorizeJSONLines(m.DetailLinesCache)
 		m.DetailWrapWidth = w
-		m.detailMatches = findDetailMatches(m.DetailLinesCache, m.detailQuery)
+		m.recomputeDetailMatches()
 	} else if m.DetailColoredCache == nil || len(m.DetailColoredCache) != len(m.DetailLinesCache) {
 		m.DetailColoredCache = colorizeJSONLines(m.DetailLinesCache)
 	}

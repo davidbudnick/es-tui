@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -12,59 +13,84 @@ import (
 // detailMatchStyle paints matched substrings in the document detail view.
 var detailMatchStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("220"))
 
-// findDetailMatches returns the indexes of lines containing q, case-insensitively.
-func findDetailMatches(lines []string, q string) []int {
-	if q == "" {
-		return nil
+// lowerRunes lowercases s rune by rune so indexes stay aligned with the original.
+func lowerRunes(s string) []rune {
+	r := []rune(s)
+	for i, c := range r {
+		r[i] = unicode.ToLower(c)
 	}
-	q = strings.ToLower(q)
-	var out []int
-	for i, line := range lines {
-		if strings.Contains(strings.ToLower(line), q) {
-			out = append(out, i)
-		}
-	}
-	return out
+	return r
 }
 
-// highlightDetailMatches renders line plain with every case-insensitive occurrence of q highlighted.
-func highlightDetailMatches(line, q string) string {
-	src := []rune(line)
-	low := []rune(strings.ToLower(line))
-	ql := []rune(strings.ToLower(q))
-	if len(ql) == 0 || len(low) != len(src) {
-		return normalStyle.Render(line)
+// findDetailHits searches each unwrapped line for q, case-insensitively, and maps every match to rune ranges on the rows wrapPlainLines produces at width.
+func findDetailHits(lines []string, width int, q string) (rows []int, hits map[int][][2]int) {
+	ql := lowerRunes(q)
+	if len(ql) == 0 {
+		return nil, nil
 	}
+	width = max(width, 8)
+	hits = map[int][][2]int{}
+	base := 0
+	for _, line := range lines {
+		low := lowerRunes(line)
+		for i := 0; i+len(ql) <= len(low); {
+			if string(low[i:i+len(ql)]) != string(ql) {
+				i++
+				continue
+			}
+			end := i + len(ql)
+			for r := i / width; r <= (end-1)/width; r++ {
+				row := base + r
+				hits[row] = append(hits[row], [2]int{max(i, r*width) - r*width, min(end, (r+1)*width) - r*width})
+			}
+			i = end
+		}
+		base += max(len(low)-1, 0)/width + 1
+	}
+	for row := range hits {
+		rows = append(rows, row)
+	}
+	sort.Ints(rows)
+	return rows, hits
+}
+
+// renderDetailHits renders line in base with the rune ranges in hits painted by detailMatchStyle.
+func renderDetailHits(line string, hits [][2]int, base lipgloss.Style) string {
+	src := []rune(line)
 	var b strings.Builder
 	start := 0
-	for i := 0; i+len(ql) <= len(low); {
-		if string(low[i:i+len(ql)]) != string(ql) {
-			i++
-			continue
+	for _, h := range hits {
+		if h[0] > start {
+			b.WriteString(base.Render(string(src[start:h[0]])))
 		}
-		if i > start {
-			b.WriteString(normalStyle.Render(string(src[start:i])))
-		}
-		b.WriteString(detailMatchStyle.Render(string(src[i : i+len(ql)])))
-		i += len(ql)
-		start = i
+		b.WriteString(detailMatchStyle.Render(string(src[h[0]:h[1]])))
+		start = h[1]
 	}
 	if start < len(src) {
-		b.WriteString(normalStyle.Render(string(src[start:])))
+		b.WriteString(base.Render(string(src[start:])))
 	}
 	return b.String()
 }
 
-// setDetailQuery stores q and recomputes its matches over the wrapped detail lines.
+// recomputeDetailMatches searches the unwrapped DetailBody for detailQuery at the cached wrap width.
+func (m *Model) recomputeDetailMatches() {
+	lines := []string{"(empty)"}
+	if m.DetailBody != "" {
+		lines = strings.Split(m.DetailBody, "\n")
+	}
+	m.detailMatches, m.detailHits = findDetailHits(lines, m.DetailWrapWidth, m.detailQuery)
+}
+
+// setDetailQuery stores q and recomputes its matches over the unwrapped detail body.
 func (m *Model) setDetailQuery(q string) {
 	m.syncDocumentDetailScroll()
 	m.detailQuery = q
-	m.detailMatches = findDetailMatches(m.DetailLinesCache, q)
+	m.recomputeDetailMatches()
 }
 
 // clearDetailSearch closes the detail search input and drops its query and matches.
 func (m *Model) clearDetailSearch() {
-	m.detailQuery, m.detailMatches = "", nil
+	m.detailQuery, m.detailMatches, m.detailHits = "", nil, nil
 	if m.Inputs != nil {
 		m.Inputs.DetailSearch.Blur()
 		m.Inputs.DetailSearch.SetValue("")
@@ -89,12 +115,6 @@ func (m Model) jumpDetailMatch(dir int) Model {
 	m.DetailCursor = m.detailMatches[i]
 	m.syncDocumentDetailScroll()
 	return m
-}
-
-// isDetailMatch reports whether line abs is one of the current matches.
-func (m Model) isDetailMatch(abs int) bool {
-	i := sort.SearchInts(m.detailMatches, abs)
-	return i < len(m.detailMatches) && m.detailMatches[i] == abs
 }
 
 // detailMatchIndicator returns "match i/n" when the cursor is on a match, "n matches" otherwise, or "no matches".
