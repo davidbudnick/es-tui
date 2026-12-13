@@ -158,21 +158,40 @@ func TestSearchPageJump(t *testing.T) {
 
 func TestQueryPage(t *testing.T) {
 	tests := []struct {
-		query      string
-		wantSize   int
-		wantPinned bool
+		query    string
+		wantSize int
+		wantFrom int
 	}{
-		{"", 50, false},
-		{"status:ok", 50, false},
-		{`{"size":10}`, 10, false},
-		{`{"from":0}`, 50, true},
-		{`{"size":0}`, 50, false},
-		{`{bad`, 50, false},
+		{"", 50, -1},
+		{"status:ok", 50, -1},
+		{`{"size":10}`, 10, -1},
+		{`{"from":0}`, 50, 0},
+		{`{"from":20,"size":10}`, 10, 20},
+		{`{"size":0}`, 50, -1},
+		{`{bad`, 50, -1},
 	}
 	for _, tt := range tests {
-		size, pinned := queryPage(tt.query, 50)
-		if size != tt.wantSize || pinned != tt.wantPinned {
-			t.Errorf("queryPage(%q) = %d, %v, want %d, %v", tt.query, size, pinned, tt.wantSize, tt.wantPinned)
+		size, from := queryPage(tt.query, 50)
+		if size != tt.wantSize || from != tt.wantFrom {
+			t.Errorf("queryPage(%q) = %d, %d, want %d, %d", tt.query, size, from, tt.wantSize, tt.wantFrom)
+		}
+	}
+}
+
+func TestWithoutFrom(t *testing.T) {
+	tests := []struct {
+		query string
+		want  string
+	}{
+		{"", ""},
+		{"status:ok", "status:ok"},
+		{`{"size":10}`, `{"size":10}`},
+		{`{"from":20,"size":10}`, `{"size":10}`},
+		{`{"query":{"match":{"from":1}},"from":0}`, `{"query":{"match":{"from":1}}}`},
+	}
+	for _, tt := range tests {
+		if got := withoutFrom(tt.query); got != tt.want {
+			t.Errorf("withoutFrom(%q) = %q, want %q", tt.query, got, tt.want)
 		}
 	}
 }
@@ -180,41 +199,100 @@ func TestQueryPage(t *testing.T) {
 func TestPageJumpJSONPagination(t *testing.T) {
 	tests := []struct {
 		name     string
+		key      string
 		query    string
+		from     int
 		wantFrom int
 		wantLoad bool
+		wantQ    string
 	}{
-		{name: "json size", query: `{"size":10}`, wantFrom: 110, wantLoad: true},
-		{name: "json from pinned", query: `{"from":0}`, wantFrom: 0},
+		{name: "G json size", key: "G", query: `{"size":10}`, wantFrom: 110, wantLoad: true, wantQ: `{"size":10}`},
+		{name: "G json from", key: "G", query: `{"from":0}`, wantFrom: 100, wantLoad: true, wantQ: `{}`},
+		{name: "G json from on last page", key: "G", query: `{"from":0,"size":10}`, from: 110, wantFrom: 110, wantLoad: true, wantQ: `{"size":10}`},
+		{name: "G json from at last page", key: "G", query: `{"from":110,"size":10}`, from: 110, wantFrom: 110},
+		{name: "g json from later page", key: "g", query: `{"from":0}`, from: 100, wantLoad: true, wantQ: `{}`},
+		{name: "g json nonzero from", key: "g", query: `{"from":20}`, wantLoad: true, wantQ: `{}`},
+		{name: "g json from on first page", key: "g", query: `{"from":0}`},
+	}
+	for _, tt := range tests {
+		t.Run("documents "+tt.name, func(t *testing.T) {
+			m, mock := testModel(t)
+			m.Screen = types.ScreenDocuments
+			m.CurrentIndex = &types.IndexInfo{Name: "products"}
+			m.DocQuery = tt.query
+			m.DocFrom = tt.from
+			m.DocTotal = 120
+			m.Documents = makeDocs(10)
+			nm, cmd := m.handleDocumentsKeys(tt.key, makeKey(tt.key))
+			m = nm.(Model)
+			if (cmd != nil) != tt.wantLoad || m.DocFrom != tt.wantFrom {
+				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.DocFrom, tt.wantLoad, tt.wantFrom)
+			}
+			if cmd != nil {
+				cmd()
+				if mock.LastSearchQ != tt.wantQ || m.DocQuery != tt.query {
+					t.Fatalf("sent %q shown %q, want sent %q shown %q", mock.LastSearchQ, m.DocQuery, tt.wantQ, tt.query)
+				}
+			}
+		})
+		t.Run("search "+tt.name, func(t *testing.T) {
+			m, mock := testModel(t)
+			m.Screen = types.ScreenSearch
+			m.SearchFocus = "results"
+			m.SearchQuery = tt.query
+			m.SearchArea = nil
+			m.SearchFrom = tt.from
+			m.SearchResult = &types.SearchResult{Total: 120, Hits: makeDocs(10)}
+			nm, cmd := m.handleSearchKeys(tt.key, makeKey(tt.key))
+			m = nm.(Model)
+			if (cmd != nil) != tt.wantLoad || m.SearchFrom != tt.wantFrom {
+				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.SearchFrom, tt.wantLoad, tt.wantFrom)
+			}
+			if cmd != nil {
+				cmd()
+				if mock.LastSearchQ != tt.wantQ || m.searchQueryValue() != tt.query {
+					t.Fatalf("sent %q shown %q, want sent %q shown %q", mock.LastSearchQ, m.searchQueryValue(), tt.wantQ, tt.query)
+				}
+			}
+		})
+	}
+}
+
+func TestPageJumpWhileOtherLoad(t *testing.T) {
+	tests := []struct {
+		name string
+		key  string
+	}{
+		{name: "G", key: "G"},
+		{name: "end", key: "end"},
 	}
 	for _, tt := range tests {
 		t.Run("documents "+tt.name, func(t *testing.T) {
 			m, _ := testModel(t)
 			m.Screen = types.ScreenDocuments
 			m.CurrentIndex = &types.IndexInfo{Name: "products"}
-			m.DocQuery = tt.query
+			m.DocFrom = 100
 			m.DocTotal = 120
-			m.Documents = makeDocs(10)
-			nm, cmd := m.handleDocumentsKeys("G", makeKey("G"))
+			m.Documents = makeDocs(20)
+			m.Loading = true
+			nm, cmd := m.handleDocumentsKeys(tt.key, makeKey(tt.key))
 			m = nm.(Model)
-			if (cmd != nil) != tt.wantLoad || m.DocFrom != tt.wantFrom {
-				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.DocFrom, tt.wantLoad, tt.wantFrom)
-			}
-			if !tt.wantLoad && m.SelectedDocIdx != 9 {
-				t.Fatalf("idx=%d, want 9", m.SelectedDocIdx)
+			if cmd != nil || m.SelectedDocIdx != 19 || m.DocLandLast {
+				t.Fatalf("load=%v idx=%d land=%v, want idx 19", cmd != nil, m.SelectedDocIdx, m.DocLandLast)
 			}
 		})
 		t.Run("search "+tt.name, func(t *testing.T) {
 			m, _ := testModel(t)
 			m.Screen = types.ScreenSearch
 			m.SearchFocus = "results"
-			m.SearchQuery = tt.query
-			m.SearchArea = nil
-			m.SearchResult = &types.SearchResult{Total: 120, Hits: makeDocs(10)}
-			nm, cmd := m.handleSearchKeys("G", makeKey("G"))
+			m.SearchFrom = 100
+			m.SearchResult = &types.SearchResult{Total: 120, Hits: makeDocs(20)}
+			nm, _ := m.handleSearchKeys("#", makeKey("#"))
 			m = nm.(Model)
-			if (cmd != nil) != tt.wantLoad || m.SearchFrom != tt.wantFrom {
-				t.Fatalf("load=%v from=%d, want load=%v from=%d", cmd != nil, m.SearchFrom, tt.wantLoad, tt.wantFrom)
+			nm, cmd := m.handleSearchKeys(tt.key, makeKey(tt.key))
+			m = nm.(Model)
+			if cmd != nil || m.SelectedDocIdx != 19 || m.SearchLandLast {
+				t.Fatalf("load=%v idx=%d land=%v, want idx 19", cmd != nil, m.SelectedDocIdx, m.SearchLandLast)
 			}
 		})
 	}

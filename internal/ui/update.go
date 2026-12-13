@@ -258,6 +258,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Loading = false
 		landLast := m.DocLandLast
 		m.DocLandLast = false
+		m.DocPaging = false
 		if msg.Err != nil {
 			m.Err = msg.Err
 			return m, nil
@@ -277,8 +278,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.DocFrom = lastFrom
 				m.Loading = true
 				m.DocLandLast = landLast
+				m.DocPaging = true
 				if m.Cmds != nil && m.CurrentIndex != nil {
-					return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+					return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, pageSize)
 				}
 			}
 		}
@@ -336,6 +338,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Loading = false
 		landLast := m.SearchLandLast
 		m.SearchLandLast = false
+		m.SearchPaging = false
 		if msg.Err != nil {
 			m.Err = msg.Err
 			return m, nil
@@ -351,8 +354,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if lastFrom := lastPageFrom(r.Total, size); m.SearchFrom > lastFrom && m.Cmds != nil {
 				m.SearchFrom = lastFrom
 				m.SearchLandLast = true
+				m.SearchPaging = true
 				m.Loading = true
-				return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+				return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), m.SearchFrom, pageSize)
 			}
 		}
 		if landLast && len(r.Hits) > 0 {
@@ -604,22 +608,45 @@ func lastPageFrom(total int64, size int) int {
 	return max(from, 0)
 }
 
-// queryPage returns the page size Elasticsearch will use for query and whether the query pins from.
-func queryPage(query string, size int) (int, bool) {
+// queryFields returns the top-level fields of a JSON object query, or nil for any other query.
+func queryFields(query string) map[string]json.RawMessage {
 	trimmed := strings.TrimSpace(query)
 	if !strings.HasPrefix(trimmed, "{") {
-		return size, false
+		return nil
 	}
 	var parsed map[string]json.RawMessage
 	if json.Unmarshal([]byte(trimmed), &parsed) != nil {
-		return size, false
+		return nil
 	}
-	var s float64
+	return parsed
+}
+
+// queryPage returns the page size Elasticsearch will use for query and its explicit from, or -1 when unset.
+func queryPage(query string, size int) (int, int) {
+	parsed := queryFields(query)
+	var s, f float64
 	if json.Unmarshal(parsed["size"], &s) == nil && s > 0 {
 		size = int(s)
 	}
-	_, pinned := parsed["from"]
-	return size, pinned
+	from := -1
+	if json.Unmarshal(parsed["from"], &f) == nil && f >= 0 {
+		from = int(f)
+	}
+	return size, from
+}
+
+// withoutFrom drops the top-level from of a JSON query so the paging offset applies.
+func withoutFrom(query string) string {
+	parsed := queryFields(query)
+	if _, ok := parsed["from"]; !ok {
+		return query
+	}
+	delete(parsed, "from")
+	b, err := json.Marshal(parsed)
+	if err != nil {
+		return query
+	}
+	return string(b)
 }
 
 func (m Model) canSearchPageNext() bool {
@@ -1335,29 +1362,29 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 			m.refreshDocPreviewFromSelection()
 		}
 	case "g", "home":
-		if m.DocFrom > 0 && m.Cmds != nil && m.CurrentIndex != nil {
+		_, from := queryPage(m.DocQuery, 0)
+		if (m.DocFrom > 0 || from > 0) && m.Cmds != nil && m.CurrentIndex != nil {
 			m.DocFrom = 0
+			m.DocPaging = true
 			m.Loading = true
-			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, 0, m.docPageSize())
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), 0, m.docPageSize())
 		}
 		m.SelectedDocIdx = 0
 		m.refreshDocPreviewFromSelection()
 	case "G", "end":
 		pageSize := m.docPageSize()
-		size, pinned := queryPage(m.DocQuery, pageSize)
+		size, from := queryPage(m.DocQuery, pageSize)
 		target := lastPageFrom(m.DocTotal, size)
-		if pinned {
-			target = m.DocFrom
-		}
-		if target == m.DocFrom && m.Loading {
+		if target == m.DocFrom && m.DocPaging && m.Loading {
 			m.DocLandLast = true
 			return m, nil
 		}
-		if target != m.DocFrom && m.Cmds != nil && m.CurrentIndex != nil {
+		if (target != m.DocFrom || (from >= 0 && from != target)) && m.Cmds != nil && m.CurrentIndex != nil {
 			m.DocFrom = target
 			m.DocLandLast = true
+			m.DocPaging = true
 			m.Loading = true
-			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+			return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, pageSize)
 		}
 		if len(m.Documents) > 0 {
 			m.SelectedDocIdx = len(m.Documents) - 1
@@ -1427,8 +1454,9 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 			return m, nil
 		}
 		m.DocFrom = next
+		m.DocPaging = true
 		m.Loading = true
-		return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+		return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, pageSize)
 	case "p":
 		if m.Cmds == nil || m.CurrentIndex == nil {
 			return m, nil
@@ -1443,8 +1471,9 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 		if m.DocFrom < 0 {
 			m.DocFrom = 0
 		}
+		m.DocPaging = true
 		m.Loading = true
-		return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, m.DocQuery, m.DocFrom, pageSize)
+		return m, m.Cmds.LoadDocuments(m.CurrentIndex.Name, withoutFrom(m.DocQuery), m.DocFrom, pageSize)
 	case "y":
 		if len(m.Documents) == 0 || m.Cmds == nil {
 			return m, nil
@@ -1606,10 +1635,12 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 			m.refreshSearchPreviewFromSelection()
 		}
 	case "g", "home":
-		if m.SearchFrom > 0 && m.Cmds != nil {
+		_, from := queryPage(m.searchQueryValue(), 0)
+		if (m.SearchFrom > 0 || from > 0) && m.Cmds != nil {
 			m.SearchFrom = 0
+			m.SearchPaging = true
 			m.Loading = true
-			return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), 0, pageSize)
+			return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), 0, pageSize)
 		}
 		m.SelectedDocIdx = 0
 		m.refreshSearchPreviewFromSelection()
@@ -1618,20 +1649,18 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 		if m.SearchResult != nil {
 			total = m.SearchResult.Total
 		}
-		size, pinned := queryPage(m.searchQueryValue(), clampPageSize(pageSize))
+		size, from := queryPage(m.searchQueryValue(), clampPageSize(pageSize))
 		target := lastPageFrom(total, size)
-		if pinned {
-			target = m.SearchFrom
-		}
-		if target == m.SearchFrom && m.Loading {
+		if target == m.SearchFrom && m.SearchPaging && m.Loading {
 			m.SearchLandLast = true
 			return m, nil
 		}
-		if target != m.SearchFrom && m.Cmds != nil {
+		if (target != m.SearchFrom || (from >= 0 && from != target)) && m.Cmds != nil {
 			m.SearchFrom = target
 			m.SearchLandLast = true
+			m.SearchPaging = true
 			m.Loading = true
-			return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+			return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), m.SearchFrom, pageSize)
 		}
 		hits := searchHits(m)
 		if len(hits) > 0 {
@@ -1667,8 +1696,9 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 			return m, nil
 		}
 		m.SearchFrom += pageSize
+		m.SearchPaging = true
 		m.Loading = true
-		return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+		return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), m.SearchFrom, pageSize)
 	case "p":
 		if m.Cmds == nil {
 			return m, nil
@@ -1682,8 +1712,9 @@ func (m Model) handleSearchKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea
 		if m.SearchFrom < 0 {
 			m.SearchFrom = 0
 		}
+		m.SearchPaging = true
 		m.Loading = true
-		return m, m.Cmds.Search(m.SearchIndex, m.searchQueryValue(), m.SearchFrom, pageSize)
+		return m, m.Cmds.Search(m.SearchIndex, withoutFrom(m.searchQueryValue()), m.SearchFrom, pageSize)
 	case "r":
 		if m.Cmds == nil {
 			return m, nil

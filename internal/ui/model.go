@@ -43,6 +43,7 @@ type Model struct {
 	DocFrom         int
 	DocTotal        int64
 	DocLandLast     bool
+	DocPaging       bool
 	DetailScroll    int // viewport top line in JSON/detail body
 	DetailCursor    int // selected line in document detail (blue band)
 	PageSize        int
@@ -81,6 +82,7 @@ type Model struct {
 	SearchIndex             string
 	SearchFrom              int
 	SearchLandLast          bool
+	SearchPaging            bool
 	SearchFocus             string // "query" | "results"
 	SearchPreviewHitID      string // index/id of cached search hit preview
 	SearchPreviewBody       string // bounded pretty JSON for selected hit
