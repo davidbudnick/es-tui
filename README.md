@@ -225,6 +225,7 @@ rm -f $(go env GOPATH)/bin/es-tui
 | `Enter` | Run query / open hit | `j` / `k` | Navigate hits |
 | `n` / `p` | Next / prev page | `y` | Copy JSON |
 | `S` | Save query | `x` / `#` | Explain / count |
+| `g` / `G` | First hit of first page / last hit of last page | | |
 
 ### Documents
 
@@ -233,6 +234,9 @@ rm -f $(go env GOPATH)/bin/es-tui
 | `Enter` | Open document | `/` / `f` | Search / filter |
 | `y` | Copy | `n` / `p` | Page |
 | `e` | Edit | `d` / `D` | Delete / bulk delete |
+| `g` / `G` | First row of first page / last row of last page | | |
+
+`G` loads the last page and lands on its last row. Deep pages stop at the default `max_result_window` (10,000 results).
 
 </details>
 

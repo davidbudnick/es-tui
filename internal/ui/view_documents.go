@@ -45,6 +45,7 @@ func (m Model) viewDocuments() string {
 		{"/", "search"},
 		{"y", "copy"},
 		{"n/p", "page"},
+		{"g/G", "first/last"},
 		{"D", "bulk"},
 		{"r", "reload"},
 		{"q", "back"},
