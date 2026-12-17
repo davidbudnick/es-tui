@@ -4,13 +4,13 @@ Output "docs/main.gif"
 Require ./bin/es-tui
 
 Set Shell "zsh"
-Set FontSize 18
-Set FontFamily "SFMono Nerd Font"
+Set FontSize 16
+Set FontFamily "FiraCode Nerd Font Mono"
 Set Theme "Dracula"
-Set Width 1920
-Set Height 1080
+Set Width 1600
+Set Height 960
 Set TypingSpeed 0.03s
-Set Padding 20
+Set Padding 16
 Set Framerate 24
 Set PlaybackSpeed 1.0
 # Start the loop on the connections (main) page, not mid-tour.
@@ -49,6 +49,14 @@ Sleep 3.5s
 # Document detail
 Enter
 Sleep 3s
+Type "/"
+Sleep 0.3s
+Type "status"
+Sleep 0.8s
+Enter
+Sleep 1.5s
+Type "n"
+Sleep 1.5s
 Escape
 Sleep 0.7s
 

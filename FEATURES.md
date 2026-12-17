@@ -63,6 +63,7 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | **Explain** API | ✅ |
 | **Export** NDJSON | ✅ |
 | Copy JSON (`y`) | ✅ |
+| Live search in document detail (`/`, `n/N`) | ✅ |
 | Aggregations builder | ⬜ |
 
 ### 5. Nodes / shards / cat
@@ -105,6 +106,7 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | Indices | `/` search · `O/X` open/close · `u` refresh · `M` merge · `I` reindex · `V` alloc · `W` tasks · `E` data streams · `U` settings · `Z` snapshots · `Y` saved queries · `Q` export · `#` count |
 | Search | `enter` run · `j/k` hits · `n/p` page · `y` copy · `S` save query · `x` explain · `#` count |
 | Documents | `/` search · `f` inline filter · `y` copy · `n/p` page |
+| Document detail | `/` live search · `n/N` next/prev match · `esc` clear search |
 | Palette | type to filter · `enter` run |
 
 ---

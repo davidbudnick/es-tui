@@ -56,6 +56,7 @@ go install github.com/davidbudnick/es-tui@latest
 - **Index browser** with pattern filtering and redis-style split list + preview
 - **Document browser** with query_string or full JSON Query DSL, source columns, and JSON preview
 - **Document detail** with syntax-highlighted JSON and scroll
+- **Live search in document detail**: `/` finds matches as you type, highlights them, and shows `match i/n`; `n` / `N` jump between matches
 - **Search console** across one index or the whole cluster (pagination, history)
 - **Favorites and recent indices** for quick access
 - **Saved queries** persisted to disk
@@ -233,6 +234,14 @@ rm -f $(go env GOPATH)/bin/es-tui
 | `Enter` | Open document | `/` / `f` | Search / filter |
 | `y` | Copy | `n` / `p` | Page |
 | `e` | Edit | `d` / `D` | Delete / bulk delete |
+
+### Document detail
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| `/` | Live search (`enter` keep, `esc` clear) | `n` / `N` | Next / prev match |
+| `j` / `k` | Move line | `y` | Copy |
+| `e` | Edit | `d` | Delete |
 
 </details>
 

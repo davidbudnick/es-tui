@@ -291,6 +291,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		doc := msg.Document
 		m.CurrentDocument = &doc
+		m.clearDetailSearch()
 		m.setDetailBody(doc)
 		m.DetailScroll = 0
 		m.DetailCursor = 0
@@ -699,7 +700,7 @@ func (m Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case types.ScreenDocuments:
 		return m.handleDocumentsKeys(key, msg)
 	case types.ScreenDocumentDetail:
-		return m.handleDocumentDetailKeys(key)
+		return m.handleDocumentDetailKeys(key, msg)
 	case types.ScreenSearch:
 		return m.handleSearchKeys(key, msg)
 	case types.ScreenConfirmDelete:
@@ -1378,9 +1379,22 @@ func (m Model) handleDocumentsKeys(key string, msg tea.KeyPressMsg) (tea.Model, 
 	return m, nil
 }
 
-func (m Model) handleDocumentDetailKeys(key string) (tea.Model, tea.Cmd) {
+func (m Model) handleDocumentDetailKeys(key string, msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.Inputs != nil && m.Inputs.DetailSearch.Focused() {
+		return m.handleDetailSearchInput(key, msg)
+	}
 	switch key {
+	case "/":
+		if m.Inputs != nil {
+			m.clearDetailSearch()
+			m.Inputs.DetailSearch.Focus()
+		}
+	case "n":
+		return m.jumpDetailMatch(1), nil
+	case "N":
+		return m.jumpDetailMatch(-1), nil
 	case "esc", "q":
+		m.clearDetailSearch()
 		m.Screen = types.ScreenDocuments
 		m.DetailScroll = 0
 		m.DetailCursor = 0
