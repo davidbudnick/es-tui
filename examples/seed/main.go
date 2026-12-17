@@ -375,6 +375,7 @@ func seedLogs(client *http.Client, addr string) error {
 				"env":        map[string]any{"type": "keyword"},
 				"trace_id":   map[string]any{"type": "keyword"},
 				"message":    map[string]any{"type": "text"},
+				"context":    map[string]any{"type": "keyword", "index": false},
 				"http": map[string]any{
 					"properties": map[string]any{
 						"method":      map[string]any{"type": "keyword"},
@@ -411,7 +412,7 @@ func seedLogs(client *http.Client, addr string) error {
 			status = []int{500, 502, 503}[i%3]
 			msg = fmt.Sprintf("%s upstream failure status=%d", svc, status)
 		}
-		docs = append(docs, map[string]any{
+		doc := map[string]any{
 			"@timestamp": now.Add(-time.Duration(i) * 90 * time.Second).Format(time.RFC3339),
 			"level":      level,
 			"service":    svc,
@@ -425,7 +426,11 @@ func seedLogs(client *http.Client, addr string) error {
 				"status_code": status,
 				"duration_ms": float64(5+i%120) + 0.25,
 			},
-		})
+		}
+		if i%10 == 0 {
+			doc["context"] = fmt.Sprintf(`{"trace_id":"trc-%06d","user":{"id":%d,"roles":["viewer","%s"]}}`, 100000+i, 1000+i, level)
+		}
+		docs = append(docs, doc)
 	}
 	if err := bulkIndex(client, addr, "logs-app", docs); err != nil {
 		return err

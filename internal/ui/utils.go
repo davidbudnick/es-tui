@@ -359,3 +359,57 @@ func isDigit(c byte) bool {
 func isIdentChar(c byte) bool {
 	return isDigit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
+
+// expandNestedJSON inlines string values that hold a JSON object or array, keeping key order.
+func expandNestedJSON(raw []byte) []byte {
+	var out *bytes.Buffer
+	last := 0
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '"' {
+			continue
+		}
+		end := i + 1
+		for end < len(raw) && raw[end] != '"' {
+			if raw[end] == '\\' {
+				end++
+			}
+			end++
+		}
+		if end >= len(raw) {
+			break
+		}
+		if nested, ok := nestedJSON(raw[i:end+1], raw[end+1:]); ok {
+			if out == nil {
+				out = &bytes.Buffer{}
+			}
+			out.Write(raw[last:i])
+			out.Write(expandNestedJSON(nested))
+			last = end + 1
+		}
+		i = end
+	}
+	if out == nil {
+		return raw
+	}
+	out.Write(raw[last:])
+	return out.Bytes()
+}
+
+// nestedJSON decodes a string value token and returns its trimmed body when it holds a JSON object or array.
+func nestedJSON(tok, rest []byte) ([]byte, bool) {
+	if bytes.IndexAny(tok, "{[") < 0 && !bytes.Contains(tok, []byte(`\u`)) {
+		return nil, false
+	}
+	if rest = bytes.TrimLeft(rest, " \t\r\n"); len(rest) > 0 && rest[0] == ':' {
+		return nil, false
+	}
+	var s string
+	if json.Unmarshal(tok, &s) != nil {
+		return nil, false
+	}
+	body := []byte(strings.TrimSpace(s))
+	if len(body) == 0 || (body[0] != '{' && body[0] != '[') || !json.Valid(body) {
+		return nil, false
+	}
+	return body, true
+}

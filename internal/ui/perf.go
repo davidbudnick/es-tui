@@ -53,7 +53,7 @@ func documentSourceJSON(doc types.Document) (string, bool) {
 			raw = fmt.Sprint(doc.Source)
 		}
 	}
-	return boundJSONBody(raw)
+	return boundJSONBody(string(expandNestedJSON([]byte(raw))))
 }
 
 // clampPageSize enforces a sane ES size parameter (and redis-style upper bound).

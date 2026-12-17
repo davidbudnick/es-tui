@@ -55,6 +55,7 @@ Goal: the best keyboard-first TUI for Elasticsearch **and** OpenSearch.
 | Feature | Status |
 | --- | --- |
 | Split-pane browser + JSON highlight | ✅ |
+| Nested JSON strings expanded in preview/detail | ✅ |
 | CRUD + bulk delete-by-query | ✅ |
 | Query-string + raw JSON DSL | ✅ |
 | Split-pane search + field preview | ✅ |

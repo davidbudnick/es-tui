@@ -399,3 +399,71 @@ func TestColorizeJSONLinesEmpty(t *testing.T) {
 		t.Fatal("expected color on JSON line")
 	}
 }
+
+func TestDocumentSourceJSONExpandsNested(t *testing.T) {
+	tests := []struct {
+		name string
+		doc  types.Document
+		want string
+	}{
+		{"raw", types.Document{Raw: `{"payload":"{\"a\":1}"}`}, "{\n  \"payload\": {\n    \"a\": 1\n  }\n}"},
+		{"source", types.Document{Source: map[string]any{"payload": `[1,{"b":2}]`}}, "{\n  \"payload\": [\n    1,\n    {\n      \"b\": 2\n    }\n  ]\n}"},
+		{"invalid kept", types.Document{Raw: `{"payload":"{oops"}`}, "{\n  \"payload\": \"{oops\"\n}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, _ := documentSourceJSON(tt.doc); got != tt.want {
+				t.Errorf("documentSourceJSON = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNestedJSONExpandedInViewsNotInEditOrCopy(t *testing.T) {
+	m, _ := testModel(t)
+	m.Width = 140
+	m.Height = 40
+	doc := types.Document{Index: "logs", ID: "1", Raw: `{"payload":"{\"a\":1}"}`}
+	m.setDetailBody(doc)
+	m.setPreviewBody(doc)
+	m.setSearchPreviewBody(doc)
+	for name, body := range map[string]string{"detail": m.DetailBody, "preview": m.PreviewBody, "search": m.SearchPreviewBody} {
+		if !strings.Contains(body, `"a": 1`) || strings.Contains(body, `\"a\"`) {
+			t.Errorf("%s body not expanded: %q", name, body)
+		}
+	}
+	if got := prettyJSONBody(doc); !strings.Contains(got, `"{\"a\":1}"`) {
+		t.Errorf("edit body should keep stored string: %q", got)
+	}
+}
+
+func TestDetailLinesKeepControlCharsEscaped(t *testing.T) {
+	tests := []struct {
+		name, raw, want string
+	}{
+		{"newline", `{"m":"a\nb"}`, `"a\nb"`},
+		{"tab", `{"m":"a\tb"}`, `"a\tb"`},
+		{"escape", `{"m":"a\u001bb"}`, `"a\u001bb"`},
+		{"nested escape", `{"p":"{\"m\":\"x\\u001b\\n\"}"}`, `"x\u001b\n"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _ := testModel(t)
+			m.Width = 120
+			m.Height = 40
+			doc := types.Document{Index: "logs", ID: "1", Raw: tt.raw}
+			m.CurrentDocument = &doc
+			m.setDetailBody(doc)
+			m.syncDocumentDetailScroll()
+			joined := strings.Join(m.DetailLinesCache, "\n")
+			if !strings.Contains(joined, tt.want) {
+				t.Errorf("lines %q missing %q", joined, tt.want)
+			}
+			for _, line := range m.DetailLinesCache {
+				if strings.ContainsAny(line, "\n\t\x1b") {
+					t.Errorf("raw control char in line %q", line)
+				}
+			}
+		})
+	}
+}
