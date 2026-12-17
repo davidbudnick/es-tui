@@ -729,31 +729,7 @@ func (m Model) viewDocumentDetail() string {
 	contentWidth := detailContentWidth(boxWidth)
 
 	var b strings.Builder
-	b.WriteString(lipgloss.PlaceHorizontal(boxWidth, lipgloss.Center, titleStyle.Render("Document Detail")))
-	b.WriteString("\n\n")
-
-	// Fixed-width labels so the whole meta block lines up (not each line re-centered).
-	const labelW = 9 // "Summary: "
-	metaLine := func(label, value string) string {
-		return keyStyle.Render(fmt.Sprintf("%*s", labelW, label+":")) + " " + normalStyle.Render(value)
-	}
-	var meta strings.Builder
-	meta.WriteString(metaLine("Index", doc.Index))
-	meta.WriteString("\n")
-	meta.WriteString(metaLine("ID", doc.ID))
-	if s := docSummary(doc); s != "" && s != doc.ID {
-		meta.WriteString("\n")
-		meta.WriteString(metaLine("Summary", truncate(s, min(boxWidth-labelW-2, 60))))
-	}
-	if doc.Score > 0.001 && (doc.Score < 0.999 || doc.Score > 1.001) {
-		meta.WriteString("\n")
-		meta.WriteString(metaLine("Score", fmt.Sprintf("%.4f", doc.Score)))
-	}
-	// Center the block as one unit — keeps colons stacked.
-	b.WriteString(lipgloss.PlaceHorizontal(boxWidth, lipgloss.Center, meta.String()))
-	b.WriteString("\n\n")
-	b.WriteString(lipgloss.PlaceHorizontal(boxWidth, lipgloss.Center, keyStyle.Render("Value")))
-	b.WriteString("\n")
+	b.WriteString(documentDetailHeader(doc, boxWidth))
 
 	// Plain text first (like redis-tui) so wrap/scroll line counts match paint.
 	valueLines := m.documentDetailLines()
