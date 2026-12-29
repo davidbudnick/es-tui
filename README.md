@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/davidbudnick/es-tui/main/install.sh
 brew tap davidbudnick/homebrew-tap
 brew install --cask es-tui
 
-# Go (requires Go 1.26+)
+# Go (requires Go 1.27+)
 go install github.com/davidbudnick/es-tui@latest
 ```
 
@@ -117,7 +117,7 @@ Download the latest release from the [Releases](https://github.com/davidbudnick/
 
 ### Using Go Install
 
-> **Note:** Requires Go 1.26 or later.
+> **Note:** Requires Go 1.27 or later.
 
 ```bash
 go install github.com/davidbudnick/es-tui@latest
@@ -376,7 +376,7 @@ The TUI also checks GitHub on startup and shows a status-bar hint when a newer v
 
 ## Requirements
 
-- Go 1.26 or later (for building from source or `go install`)
+- Go 1.27 or later (for building from source or `go install`)
 - A terminal that supports 256 colors
 - Elasticsearch 7+ or OpenSearch 1+ (HTTP `_cat` / REST APIs)
 
