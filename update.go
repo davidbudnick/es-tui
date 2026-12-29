@@ -309,7 +309,7 @@ func installBinary(src, dest string) error {
 		_ = os.Remove(tmpName)
 		return err
 	}
-	if err := tmp.Chmod(0o755); err != nil {
+	if err := tmp.Chmod(0o755); err != nil { // #nosec G302 -- binary must be executable
 		_ = tmp.Close()
 		_ = os.Remove(tmpName)
 		return err
